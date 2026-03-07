@@ -94,30 +94,6 @@ open build/macos-arm64-release/P2PMessenger.app
 ./scripts/build-macos.sh Release x86_64  # Intel
 ```
 
-### Linux (Docker recommended)
-```bash
-./scripts/build-linux-docker.sh Release
-# binary: build/linux-docker-release/p2p-messenger
-```
-
-### Windows (MinGW, CLI only)
-```bash
-./scripts/build-windows.sh Release
-# binary: build/windows-x86_64-release/p2p-node.exe
-```
-
-### Android
-```bash
-export ANDROID_NDK_ROOT=$HOME/Library/Android/sdk/ndk/27.0.12077973
-export QT_ANDROID_DIR=$HOME/Qt/6.7.0/android_arm64_v8a
-./scripts/build-android.sh Release arm64-v8a 24
-```
-
-### All targets
-```bash
-./scripts/build-all.sh Release
-```
-
 ## Usage
 
 **First launch** — settings dialog asks for:
