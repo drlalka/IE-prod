@@ -43,27 +43,23 @@ struct IncomingTransfer {
 class FileTransfer : public QObject {
     Q_OBJECT
 public:
-    static constexpr uint32_t DEFAULT_CHUNK_SIZE = 1024; // 1 KB – fits in a single UDP datagram
+    static constexpr uint32_t DEFAULT_CHUNK_SIZE = 1024;
 
     FileTransfer(Protocol& proto, UdpTransport& transport,
                  Storage& storage, QObject* parent = nullptr);
 
-    // Send file
     QString sendFile(const QString& filePath, const QString& peerIp,
                      uint16_t peerPort);
 
-    // Handle incoming packets
     void handleFileOffer(const QByteArray& data, const QString& ip, uint16_t port);
     void handleFileAccept(const QByteArray& data);
     void handleFileReject(const QByteArray& data);
     void handleFileChunk(const QByteArray& data);
     void handleFileDone(const QByteArray& data);
 
-    // Accept/reject incoming
     void acceptTransfer(const QString& id, const QString& savePath);
     void rejectTransfer(const QString& id, const QString& reason);
 
-    // Pause/resume
     void pauseTransfer(const QString& id);
     void resumeTransfer(const QString& id);
 
@@ -80,7 +76,7 @@ private:
     Storage& storage_;
     QMap<QString, std::shared_ptr<OutgoingTransfer>> outgoing_;
     QMap<QString, std::shared_ptr<IncomingTransfer>> incoming_;
-    QString currentPendingOutgoingId_; // ID ожидающей подтверждения исходящей передачи
+    QString currentPendingOutgoingId_;
 
     QByteArray computeFileHash(const QString& path);
     void sendNextChunks(const QString& id, int count = 4);

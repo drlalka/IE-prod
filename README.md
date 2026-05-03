@@ -2,6 +2,8 @@
 
 End-to-end encrypted peer-to-peer messenger with Qt6 GUI.
 
+P.S. Competition had been passed in 2 days, so this is mvp with harsh structure and minimal error handling
+
 ## Features
 
 - **Ed25519** identity keys + **X25519** ephemeral key exchange (Perfect Forward Secrecy)
@@ -176,8 +178,3 @@ src/ChatWidget.h/.cpp       Chat panel
 src/SettingsDialog.h/.cpp   Settings dialog
 scripts/                    Build scripts (macOS/Linux/Windows/Android)
 ```
-
-## License
-
-MIT
-##

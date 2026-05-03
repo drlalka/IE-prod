@@ -34,16 +34,13 @@ class Protocol : public QObject {
 public:
     Protocol(Identity& identity, QObject* parent = nullptr);
 
-    // Handshake
     QByteArray buildHandshakeInit();
     QByteArray processHandshakeInit(const QByteArray& data);
     bool processHandshakeResponse(const QByteArray& data);
 
-    // Messages
     QByteArray encryptMessage(const QString& text);
     QString decryptMessage(const QByteArray& data);
 
-    // File transfer
     QByteArray buildFileOffer(const QString& filename, uint64_t size,
                                const QByteArray& hash, uint32_t chunkSize,
                                uint32_t totalChunks, uint16_t tcpPort = 0);
@@ -53,17 +50,14 @@ public:
     QByteArray buildFileReject(const QString& reason);
     QByteArray buildFileDone(bool verified, const QByteArray& hash);
 
-    // Calls
     QByteArray buildCallOffer(uint32_t audioPort);
     QByteArray buildCallAnswer(bool accepted, uint32_t audioPort);
     QByteArray buildCallHangup();
     QByteArray buildAudioFrame(uint32_t seq, const QByteArray& opusData);
 
-    // Discovery
     QByteArray buildDiscoveryRequest();
     QByteArray buildDiscoveryResponse(const QByteArray& nonce);
 
-    // Helpers
     static QByteArray makePacket(PacketType type, const QByteArray& payload);
     static bool parsePacket(const QByteArray& raw, PacketType& type, QByteArray& payload);
 

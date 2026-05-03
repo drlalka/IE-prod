@@ -15,7 +15,6 @@ bool AppController::initialize(const QString& dataDir) {
 
     if (sodium_init() < 0) { emit error("libsodium init failed"); return false; }
 
-    // Identity
     QString idPath = dataDir + "/identity.key";
     try { identity_ = Identity::load_from_file(idPath.toStdString()); }
     catch (...) {
@@ -23,47 +22,36 @@ bool AppController::initialize(const QString& dataDir) {
         identity_.save_to_file(idPath.toStdString());
     }
 
-    // Storage
     storage_ = new Storage(dataDir + "/messenger.db", this);
     if (!storage_->open()) { emit error("Database open failed"); return false; }
 
-    // Load settings
     QString savedName = storage_->getSetting("display_name", "");
     if (!savedName.isEmpty()) identity_.display_name = savedName.toStdString();
 
-    // Transport
     transport_ = new Transport(this);
     transport_->setLocalPublicKey(identity_.sign_pk.data());
 
-    // Protocol
     protocol_ = new Protocol(identity_, this);
 
-    // Bluetooth relay
     btRelay_ = new BluetoothRelay(*(transport_->bt()), identity_, this);
     uint8_t hops = storage_->getSetting("bt_hops", "2").toUInt();
     btRelay_->setMaxHops(hops);
 
-    // File transfer
     fileTransfer_ = new FileTransfer(*protocol_, *(transport_->udp()),
                                       *storage_, this);
 
-    // Call manager
     callManager_ = new CallManager(*protocol_, *(transport_->udp()), this);
 
-    // Video manager
     videoManager_ = new VideoManager(*protocol_, *(transport_->udp()), this);
 
-    // Load transport mode
     QString mode = storage_->getSetting("transport_mode", "wifi");
     transport_->setMode(mode == "bluetooth" ? TransportMode::BLUETOOTH
                                             : TransportMode::WIFI);
 
     setupConnections();
 
-    // Bind service port (WiFi)
     transport_->udp()->bind(SERVICE_PORT);
 
-    // Start BT server
     transport_->bt()->startServer(BT_SERVICE_UUID);
     btRelay_->start();
 
@@ -71,21 +59,17 @@ bool AppController::initialize(const QString& dataDir) {
 }
 
 void AppController::setupConnections() {
-    // WiFi data
     connect(transport_, &Transport::wifiDataReceived,
             this, &AppController::onWifiData);
 
-    // BT data
     connect(transport_, &Transport::btDataReceived,
             this, &AppController::onBtData);
 
-    // BT discovery
     connect(transport_->bt(), &BTTransport::deviceDiscovered,
             this, [this](const QString& name, const QBluetoothAddress& addr) {
                 emit btDeviceFound(name, addr.toString());
             });
 
-    // File transfer signals
     connect(fileTransfer_, &FileTransfer::fileOffered, this,
             [this](const QString& id, const QString& name, uint64_t size, const QString&) {
                 emit fileOffered(id, name, size);
@@ -97,7 +81,6 @@ void AppController::setupConnections() {
     connect(fileTransfer_, &FileTransfer::transferCompleted, this,
             &AppController::fileCompleted);
 
-    // Call signals
     connect(callManager_, &CallManager::incomingCall,
             this, [this](const QString& callId, const QString&) {
                 emit incomingCall(callId);
@@ -108,7 +91,6 @@ void AppController::setupConnections() {
             this, &AppController::callStarted);
     connect(callManager_, &CallManager::callEnded,
             this, [this](const QString& callId, uint64_t durationMs) {
-                // Если видео активно — останавливаем вместе с голосом
                 if (videoManager_->isActive())
                     videoManager_->stopVideo();
                 emit callEnded(callId, durationMs);
@@ -116,11 +98,9 @@ void AppController::setupConnections() {
     connect(callManager_, &CallManager::callFailed,
             this, [this](const QString& callId, const QString& reason) {
                 emit error("Call failed: " + reason);
-                // Сбрасываем состояние UI через callEnded
                 emit callEnded(callId, 0);
             });
 
-    // Video signals
     connect(videoManager_, &VideoManager::videoStarted,
             this, &AppController::videoStarted);
     connect(videoManager_, &VideoManager::videoEnded,
@@ -128,7 +108,6 @@ void AppController::setupConnections() {
     connect(videoManager_, &VideoManager::videoFailed,
             this, [this](const QString& callId, const QString& reason) {
                 emit error("Video failed: " + reason);
-                // Сбрасываем состояние UI через videoEnded
                 emit videoEnded(callId);
             });
 }
@@ -159,7 +138,6 @@ void AppController::onWifiData(const QByteArray& data,
     case PacketType::MESSAGE: {
         QString text = protocol_->decryptMessage(data);
         if (!text.isEmpty()) {
-            // Save to DB
             StoredMessage msg;
             msg.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
             msg.peerFingerprint = protocol_->peerPublicKey().toHex();
@@ -189,7 +167,6 @@ void AppController::onWifiData(const QByteArray& data,
     case PacketType::CALL_HANGUP:
         callManager_->handleCallHangup(data); break;
     case PacketType::VIDEO_OFFER: {
-        // Auto-accept pending audio call so video calls also have audio
         QString pendingCallId = callManager_->pendingCallId();
         if (!pendingCallId.isEmpty()) {
             callManager_->acceptCall(pendingCallId);
@@ -199,12 +176,7 @@ void AppController::onWifiData(const QByteArray& data,
     }
     case PacketType::VIDEO_ANSWER:
         videoManager_->handleVideoAnswer(data); break;
-    // VIDEO_FRAME не обрабатывается здесь — видео идёт через
-    // отдельный UDP-сокет videoTransport_ внутри VideoManager (порты 50070/50071)
-    // AUDIO_FRAME не обрабатывается здесь — аудио идёт через
-    // отдельный UDP-сокет audioTransport_ внутри CallManager (порты 50060/50061)
     case PacketType::DISCOVERY_REQ: {
-        // После parsePacket: payload = [sign_pk(32)][nonce(32)]
         PacketType t2; QByteArray payload2;
         if (!Protocol::parsePacket(data, t2, payload2) || payload2.size() < 64) break;
         QByteArray nonce = payload2.mid(32, 32);
@@ -213,10 +185,8 @@ void AppController::onWifiData(const QByteArray& data,
         break;
     }
     case PacketType::DISCOVERY_RESP: {
-        // После parsePacket: payload = [sign_pk(32)][nonce(32)][sig(64)]
         PacketType t2; QByteArray payload2;
         if (!Protocol::parsePacket(data, t2, payload2) || payload2.size() < 96) break;
-        // Формируем fingerprint из первых 8 байт sign_pk
         QString fp;
         for (int i = 0; i < 8; i++) {
             if (i) fp += ":";
@@ -231,11 +201,8 @@ void AppController::onWifiData(const QByteArray& data,
 
 void AppController::onBtData(const QByteArray& data,
                               const QBluetoothAddress& sender) {
-    // Same packet handling as WiFi
     onWifiData(data, sender.toString(), 0);
 }
-
-// ─── Public API ─────────────────────────────────
 
 void AppController::setTransportMode(TransportMode mode) {
     transport_->setMode(mode);
@@ -278,7 +245,6 @@ bool AppController::connectToPeer(const QString& address) {
 }
 
 bool AppController::listenForConnections() {
-    // Already listening on service port
     return true;
 }
 
@@ -345,8 +311,6 @@ void AppController::setCallMuted(bool m) { callManager_->setMuted(m); }
 
 QString AppController::startVideo() {
     if (!connected_) return {};
-    // Видеозвонок включает и видео, и голос. Если голосовой звонок
-    // ещё не активен — инициируем его, чтобы микрофон тоже работал.
     if (!callManager_->inCall()) {
         callManager_->callPeer(peerIp_, peerPort_);
     }
@@ -365,10 +329,9 @@ bool AppController::isVideoActive() const {
 void AppController::scanNetwork(const QString& subnet) {
     QByteArray pkt = protocol_->buildDiscoveryRequest();
 
-    // Отправляем пакетами по 20 адресов через QTimer чтобы не блокировать event loop
     auto* counter = new int(1);
     auto* timer = new QTimer(this);
-    timer->setInterval(5); // 5мс между пакетами
+    timer->setInterval(5);
 
     connect(timer, &QTimer::timeout, this, [this, subnet, pkt, counter, timer]() {
         int end = std::min(*counter + 20, 255);
@@ -389,14 +352,13 @@ void AppController::scanNetwork(const QString& subnet) {
 }
 
 void AppController::scanBluetooth() {
-    // Делаем устройство видимым для обнаружения
     QBluetoothLocalDevice localDevice;
     if (localDevice.isValid()) {
         localDevice.setHostMode(QBluetoothLocalDevice::HostDiscoverable);
     }
 
     transport_->bt()->startDiscovery(
-        [this]() { emit scanFinished(); },           // finished
-        [this](const QString& err) { emit error("BT scan error: " + err); } // error
+        [this]() { emit scanFinished(); },
+        [this](const QString& err) { emit error("BT scan error: " + err); }
     );
 }

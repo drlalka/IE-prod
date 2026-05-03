@@ -57,7 +57,6 @@ void MainWindow::buildUi() {
 void MainWindow::buildMenus() {
     auto* fileMenu = menuBar()->addMenu("&File");
 
-    // Qt6.4+ API: addAction(text, shortcut, object, slot)
     fileMenu->addAction("&Connect...", QKeySequence("Ctrl+N"),
                         this, &MainWindow::onConnect);
     fileMenu->addAction("&Send File...", QKeySequence("Ctrl+O"),
@@ -108,8 +107,6 @@ void MainWindow::connectSignals() {
             });
     connect(&app_, &AppController::incomingCall, this,
             [this](const QString& id) {
-                // Диалог показываем в следующем цикле событий — иначе он может
-                // заблокировать обработку сетевых пакетов до показа
                 QMetaObject::invokeMethod(this, [this, id]() {
                     auto r = QMessageBox::question(this, "Incoming Call",
                         "Incoming voice call. Accept?",
@@ -174,7 +171,6 @@ void MainWindow::connectSignals() {
                 statusBar()->showMessage("Scan complete", 4000);
             });
 
-    // Chat widget signals
     connect(chatWidget_, &ChatWidget::messageSendRequested, this,
             [this](const QString& text) { app_.sendMessage(text); });
     connect(chatWidget_, &ChatWidget::fileDropped, this,
@@ -213,7 +209,6 @@ void MainWindow::connectSignals() {
                     statusBar()->showMessage("Not connected", 3000);
                     return;
                 }
-                // Подключаем видео-виджеты к ChatWidget
                 chatWidget_->setVideoWidgets(
                     app_.videoManager()->localPreview(),
                     app_.videoManager()->remoteDisplay());
@@ -222,7 +217,6 @@ void MainWindow::connectSignals() {
     connect(chatWidget_, &ChatWidget::videoStopRequested, this,
             [this]() { app_.stopVideo(); });
 
-    // Contact list: single-click → switch chat panel
     connect(contactList_, &QListWidget::currentItemChanged, this,
             [this](QListWidgetItem* current, QListWidgetItem*) {
                 if (!current) return;
@@ -231,7 +225,6 @@ void MainWindow::connectSignals() {
                     switchToPeer(fp);
             });
 
-    // Contact list double-click → connect
     connect(contactList_, &QListWidget::itemDoubleClicked, this,
             [this](QListWidgetItem* item) {
                 QString addr = item->data(Qt::UserRole).toString();
@@ -259,14 +252,12 @@ void MainWindow::onScanNetwork() {
     if (ok && !subnet.isEmpty()) {
         statusBar()->showMessage("Scanning " + subnet + ".1-254 ...");
         app_.scanNetwork(subnet);
-        // статусбар обновится через сигнал scanFinished → "Scan complete"
     }
 }
 
 void MainWindow::onScanBluetooth() {
     statusBar()->showMessage("Scanning Bluetooth (15s)...");
     app_.scanBluetooth();
-    // статусбар обновится через сигнал scanFinished → "Scan complete"
 }
 
 void MainWindow::onSettings() {
@@ -303,7 +294,6 @@ void MainWindow::onMessageReceived(const QString& text, const QString& peerFp) {
 }
 
 void MainWindow::onConnected(const QString& peerFp) {
-    // Save peer to database so it appears on next startup
     StoredPeer sp;
     sp.fingerprint = peerFp;
     sp.displayName = peerFp.left(16);
@@ -311,17 +301,14 @@ void MainWindow::onConnected(const QString& peerFp) {
     sp.online = true;
     app_.storage().savePeer(sp);
 
-    // Load previous message history from database if not already loaded
     loadHistoryFromDb(peerFp);
 
-    // Add session-established message to this peer's history
     chatHistories_[peerFp].append(
         {ChatEntry::System, {}, "🔒 Encrypted session established", false,
          QDateTime::currentDateTime()});
 
     activePeerFp_ = peerFp;
 
-    // Switch to (or stay on) this peer's chat panel
     currentPeerFp_ = peerFp;
     chatWidget_->setConnected(true, peerFp.left(16));
     chatWidget_->clearChat();
@@ -333,7 +320,6 @@ void MainWindow::onConnected(const QString& peerFp) {
     }
     statusBar()->showMessage("Connected to " + peerFp.left(16));
 
-    // Add to contact list if not already present
     for (int i = 0; i < contactList_->count(); i++) {
         if (contactList_->item(i)->data(Qt::UserRole + 1) == peerFp)
             return;
@@ -341,7 +327,6 @@ void MainWindow::onConnected(const QString& peerFp) {
     auto* item = new QListWidgetItem("🟢 " + peerFp.left(16));
     item->setData(Qt::UserRole + 1, peerFp);
     contactList_->addItem(item);
-    // Select the newly added item so it becomes current
     contactList_->setCurrentItem(item);
 }
 
@@ -378,7 +363,6 @@ void MainWindow::onBtDeviceFound(const QString& name, const QString& addr) {
 void MainWindow::switchToPeer(const QString& fp) {
     currentPeerFp_ = fp;
 
-    // Load previous message history from database if not already loaded
     loadHistoryFromDb(fp);
 
     chatWidget_->clearChat();
@@ -388,7 +372,6 @@ void MainWindow::switchToPeer(const QString& fp) {
         else
             chatWidget_->addMessage(e.sender, e.text, e.outgoing, e.timestamp);
     }
-    // Show as connected only when the app is actually connected to this peer
     chatWidget_->setConnected(app_.isConnected() && fp == activePeerFp_, fp.left(16));
 }
 
@@ -398,7 +381,6 @@ void MainWindow::appendEntry(const QString& fp, const ChatEntry& entry) {
         e.timestamp = QDateTime::currentDateTime();
     if (!fp.isEmpty())
         chatHistories_[fp].append(e);
-    // Only display if this peer is currently shown
     if (fp != currentPeerFp_) return;
     if (e.type == ChatEntry::System)
         chatWidget_->addSystemMessage(e.text, e.timestamp);
@@ -407,7 +389,6 @@ void MainWindow::appendEntry(const QString& fp, const ChatEntry& entry) {
 }
 
 void MainWindow::loadHistoryFromDb(const QString& fp) {
-    // Only load from DB once — skip if we already have in-memory history
     if (chatHistories_.contains(fp))
         return;
 
@@ -428,7 +409,6 @@ void MainWindow::loadHistoryFromDb(const QString& fp) {
 void MainWindow::loadPeersFromDb() {
     auto peers = app_.storage().getAllPeers();
     for (const auto& p : peers) {
-        // Skip if already in the contact list
         bool found = false;
         for (int i = 0; i < contactList_->count(); i++) {
             if (contactList_->item(i)->data(Qt::UserRole + 1) == p.fingerprint) {

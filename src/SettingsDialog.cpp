@@ -13,7 +13,6 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
 void SettingsDialog::buildUi() {
     auto* mainLayout = new QVBoxLayout(this);
 
-    // Identity
     auto* idGroup = new QGroupBox("Identity", this);
     auto* idLayout = new QFormLayout(idGroup);
     nameEdit_ = new QLineEdit(this);
@@ -21,7 +20,6 @@ void SettingsDialog::buildUi() {
     idLayout->addRow("Name:", nameEdit_);
     mainLayout->addWidget(idGroup);
 
-    // Transport
     auto* trGroup = new QGroupBox("Transport", this);
     auto* trLayout = new QFormLayout(trGroup);
 
@@ -38,12 +36,10 @@ void SettingsDialog::buildUi() {
 
     mainLayout->addWidget(trGroup);
 
-    // Bluetooth hops only visible in BT mode
     connect(modeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &SettingsDialog::onModeChanged);
     onModeChanged(0);
 
-    // Buttons
     auto* btnLayout = new QHBoxLayout();
     okBtn_ = new QPushButton("OK", this);
     cancelBtn_ = new QPushButton("Cancel", this);

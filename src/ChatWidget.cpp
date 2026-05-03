@@ -15,12 +15,10 @@ ChatWidget::ChatWidget(QWidget* parent) : QWidget(parent) {
 void ChatWidget::buildUi() {
     auto* layout = new QVBoxLayout(this);
 
-    // Status
     statusLabel_ = new QLabel("Not connected", this);
     statusLabel_->setStyleSheet("font-weight: bold; color: #888;");
     layout->addWidget(statusLabel_);
 
-    // Chat log
     chatLog_ = new QTextEdit(this);
     chatLog_->setReadOnly(true);
     chatLog_->setStyleSheet(
@@ -29,13 +27,11 @@ void ChatWidget::buildUi() {
         "border: 1px solid #333; border-radius: 4px; padding: 8px; }");
     layout->addWidget(chatLog_, 1);
 
-    // File progress
     fileProgress_ = new QProgressBar(this);
     fileProgress_->setVisible(false);
     fileProgress_->setTextVisible(true);
     layout->addWidget(fileProgress_);
 
-    // File offer bar
     fileOfferBar_ = new QWidget(this);
     auto* offerLayout = new QHBoxLayout(fileOfferBar_);
     offerLayout->setContentsMargins(0, 0, 0, 0);
@@ -57,7 +53,6 @@ void ChatWidget::buildUi() {
         emit fileRejected(pendingFileId_);
     });
 
-    // Input row
     auto* inputLayout = new QHBoxLayout();
     inputLine_ = new QLineEdit(this);
     inputLine_->setPlaceholderText("Type a message...");
@@ -94,13 +89,11 @@ void ChatWidget::buildUi() {
     videoStopBtn_->setFixedWidth(36);
     videoStopBtn_->setVisible(false);
 
-    // Video container (hidden by default)
     videoContainer_ = new QWidget(this);
     videoContainer_->setVisible(false);
     videoContainer_->setStyleSheet("background: #111; border-radius: 4px;");
     auto* videoLayout = new QHBoxLayout(videoContainer_);
     videoLayout->setContentsMargins(4, 4, 4, 4);
-    // Video widgets will be added via setVideoWidgets()
 
     inputLayout->addWidget(inputLine_, 1);
     inputLayout->addWidget(sendBtn_);
@@ -130,7 +123,6 @@ void ChatWidget::onSend() {
 }
 
 void ChatWidget::onFileBtn() {
-    // Открываем диалог выбора файла, включая PDF
     QString path = QFileDialog::getOpenFileName(
         this,
         "Send File",
@@ -157,10 +149,8 @@ void ChatWidget::setVideoActive(bool active) {
 void ChatWidget::setVideoWidgets(QLabel* localPreview, QLabel* remoteDisplay) {
     auto* layout = videoContainer_->layout();
     if (!layout) return;
-    // Очищаем предыдущие виджеты
     while (layout->count() > 0) {
         auto* item = layout->takeAt(0);
-        // Не удаляем виджеты — их ownership у VideoManager
         delete item;
     }
     if (remoteDisplay) layout->addWidget(remoteDisplay);

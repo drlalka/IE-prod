@@ -43,12 +43,10 @@ public:
     bool open();
     void close();
 
-    // Messages
     void saveMessage(const StoredMessage& msg);
     std::vector<StoredMessage> getMessages(const QString& peerFp, int limit = 100);
     void markRead(const QString& msgId);
 
-    // Peers
     void savePeer(const StoredPeer& peer);
     void updatePeerAddress(const QString& fp, const QString& ip, uint16_t port);
     void updatePeerOnline(const QString& fp, bool online);
@@ -56,12 +54,10 @@ public:
     std::vector<StoredPeer> getAllPeers();
     void removePeer(const QString& fp);
 
-    // Files
     void saveFile(const StoredFile& file);
     void updateFileCompleted(const QString& id, const QString& localPath);
     std::vector<StoredFile> getFiles(const QString& peerFp);
 
-    // Settings
     void setSetting(const QString& key, const QString& value);
     QString getSetting(const QString& key, const QString& defaultVal = "");
 

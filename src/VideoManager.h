@@ -17,8 +17,8 @@ struct VideoSession {
     QString  callId;
     QString  peerIp;
     uint16_t peerPort;
-    uint32_t videoPort;      // локальный порт для входящего видео
-    uint32_t peerVideoPort;  // порт пира для отправки видео
+    uint32_t videoPort;
+    uint32_t peerVideoPort;
     bool     active;
     uint32_t seqOut;
     uint32_t seqIn;
@@ -32,7 +32,6 @@ public:
                           QObject* parent = nullptr);
     ~VideoManager();
 
-    // Вызывается когда аудио-звонок уже установлен, добавляет видео
     QString startVideo(const QString& callId, const QString& peerIp,
                        uint16_t peerPort);
     void handleVideoOffer(const QByteArray& data, const QString& ip,
@@ -42,24 +41,23 @@ public:
     void stopVideo();
     bool isActive() const;
 
-    // Виджеты для показа видео (создаются внутри, ownership у вызывающего)
     QLabel* localPreview()  const { return localPreview_; }
     QLabel* remoteDisplay() const { return remoteDisplay_; }
 
-    void setQuality(int jpegQuality);   // 1-100, default 50
-    void setFps(int fps);               // default 15
-    void setResolution(int w, int h);   // default 320x240
+    void setQuality(int jpegQuality);
+    void setFps(int fps);
+    void setResolution(int w, int h);
 
 signals:
     void videoStarted(const QString& callId);
     void videoEnded(const QString& callId);
     void videoFailed(const QString& callId, const QString& reason);
-    void remoteFrameReceived();  // для обновления UI-метрик
+    void remoteFrameReceived();
 
 private:
     Protocol& proto_;
     UdpTransport& mainTransport_;
-    UdpTransport  videoTransport_;   // отдельный сокет для видео-потока
+    UdpTransport  videoTransport_;
 
     std::unique_ptr<VideoSession> session_;
     QCamera* camera_ = nullptr;
@@ -76,7 +74,6 @@ private:
     int resW_        = 320;
     int resH_        = 240;
 
-    // Метрики
     uint64_t bytesSent_     = 0;
     uint64_t bytesReceived_ = 0;
     uint64_t framesSent_    = 0;

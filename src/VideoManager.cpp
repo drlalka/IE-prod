@@ -34,7 +34,6 @@ VideoManager::VideoManager(Protocol& proto, UdpTransport& transport,
 
 VideoManager::~VideoManager() {
     stopVideo();
-    // Виджеты не удаляем — их ownership у layout/parent
 }
 
 QString VideoManager::startVideo(const QString& callId, const QString& peerIp,
@@ -45,13 +44,12 @@ QString VideoManager::startVideo(const QString& callId, const QString& peerIp,
     session_->callId = callId;
     session_->peerIp = peerIp;
     session_->peerPort = peerPort;
-    session_->videoPort = 50070;      // локальный порт приёма видео
-    session_->peerVideoPort = 0;      // заполнится из ответа
+    session_->videoPort = 50070;
+    session_->peerVideoPort = 0;
     session_->active = false;
     session_->seqOut = 0;
     session_->seqIn = 0;
 
-    // Собираем VIDEO_OFFER пакет: [uint32 LE videoPort]
     QByteArray payload;
     uint32_t port = session_->videoPort;
     payload.append((const char*)&port, 4);
@@ -84,7 +82,6 @@ void VideoManager::handleVideoOffer(const QByteArray& data,
         std::memcpy(&peerVideoPort, dec.data(), 4);
     }
 
-    // Автоматически принимаем видео (если уже в звонке)
     session_ = std::make_unique<VideoSession>();
     session_->callId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     session_->peerIp = ip;
@@ -95,7 +92,6 @@ void VideoManager::handleVideoOffer(const QByteArray& data,
     session_->seqOut = 0;
     session_->seqIn = 0;
 
-    // Отправляем VIDEO_ANSWER: [0x01 accepted][uint32 LE videoPort]
     QByteArray ansPayload;
     ansPayload.append((char)0x01);
     uint32_t myPort = session_->videoPort;
@@ -152,7 +148,6 @@ void VideoManager::handleVideoFrame(const QByteArray& data) {
                                 (const uint8_t*)sk.constData());
 
     if (dec.size() > 4) {
-        // Пропускаем seq (4 байта), остаток — JPEG-данные
         QByteArray jpegData((const char*)dec.data() + 4, dec.size() - 4);
         bytesReceived_ += jpegData.size();
         framesReceived_++;
@@ -184,9 +179,6 @@ void VideoManager::setFps(int fps)   { fps_ = qBound(1, fps, 30); }
 void VideoManager::setResolution(int w, int h) { resW_ = w; resH_ = h; }
 
 void VideoManager::startCapture() {
-    // Видеозвонок требует разрешения и камеры, и микрофона.
-    // Запрашиваем сначала микрофон (для голоса в видеозвонке),
-    // затем камеру. Порт привязывается только после получения обоих.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     QMicrophonePermission micPermission;
     switch (qApp->checkPermission(micPermission)) {
@@ -198,7 +190,6 @@ void VideoManager::startCapture() {
             if (perm.status() != Qt::PermissionStatus::Granted) {
                 qWarning() << "Microphone permission denied for video call";
             }
-            // Продолжаем с камерой независимо от результата микрофона
             if (session_ && session_->active)
                 requestCameraPermission();
         });
@@ -255,13 +246,11 @@ void VideoManager::requestCameraPermission() {
 void VideoManager::startCaptureAfterPermission() {
     if (!session_ || !session_->active) return;
 
-    // Привязываем UDP порт для видео только после подтверждения разрешений
     if (!videoTransport_.bind(session_->videoPort)) {
         emit videoFailed(session_->callId, "Failed to bind video port");
         return;
     }
 
-    // Настраиваем камеру через Qt6 Multimedia
     auto cameras = QMediaDevices::videoInputs();
     if (cameras.isEmpty()) {
         emit videoFailed(session_ ? session_->callId : QString(), "No camera found");
@@ -278,7 +267,6 @@ void VideoManager::startCaptureAfterPermission() {
     connect(videoSink_, &QVideoSink::videoFrameChanged,
             this, &VideoManager::onFrameCaptured);
 
-    // Обработка ошибок камеры
     connect(camera_, &QCamera::errorOccurred, this,
             [this](QCamera::Error err, const QString& errStr) {
                 qWarning() << "Camera error:" << err << errStr;
@@ -287,10 +275,8 @@ void VideoManager::startCaptureAfterPermission() {
 
     camera_->start();
 
-    // Таймер для отправки фреймов с заданным FPS
     captureTimer_.start(1000 / fps_);
 
-    // Слушаем входящие видео-пакеты
     if (!videoConnected_) {
         connect(&videoTransport_, &UdpTransport::dataReceived, this,
                 [this](const QByteArray& data, const QString&, uint16_t) {
@@ -323,7 +309,6 @@ void VideoManager::stopCapture() {
 }
 
 void VideoManager::onFrameCaptured(const QVideoFrame& frame) {
-    // Конвертируем в QImage для локального превью
     QVideoFrame f = frame;
     if (!f.map(QVideoFrame::ReadOnly)) return;
 
@@ -332,7 +317,6 @@ void VideoManager::onFrameCaptured(const QVideoFrame& frame) {
 
     if (img.isNull()) return;
 
-    // Масштабируем для локального превью
     QImage preview = img.scaled(localPreview_->size(), Qt::KeepAspectRatio,
                                  Qt::SmoothTransformation);
     localPreview_->setPixmap(QPixmap::fromImage(preview));
@@ -349,28 +333,23 @@ void VideoManager::captureAndSend() {
     frame.unmap();
     if (img.isNull()) return;
 
-    // Масштабируем до заданного разрешения
     QImage scaled = img.scaled(resW_, resH_, Qt::KeepAspectRatio,
                                 Qt::SmoothTransformation);
 
-    // Кодируем в JPEG
     QByteArray jpegData;
     QBuffer buf(&jpegData);
     buf.open(QIODevice::WriteOnly);
     scaled.save(&buf, "JPEG", jpegQuality_);
     buf.close();
 
-    // Ограничиваем размер фрейма (UDP < 65535, разумный лимит ~60KB)
     if (jpegData.size() > 60000) {
-        // Пробуем с меньшим качеством
         jpegData.clear();
         buf.open(QIODevice::WriteOnly);
         scaled.save(&buf, "JPEG", 20);
         buf.close();
-        if (jpegData.size() > 60000) return; // слишком большой фрейм — пропускаем
+        if (jpegData.size() > 60000) return;
     }
 
-    // Собираем пакет: [seq(4)] + jpegData, шифруем
     QByteArray payload;
     uint32_t seq = session_->seqOut++;
     payload.append((const char*)&seq, 4);

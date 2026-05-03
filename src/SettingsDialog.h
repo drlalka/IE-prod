@@ -12,7 +12,7 @@ public:
     explicit SettingsDialog(QWidget* parent = nullptr);
 
     QString displayName() const;
-    int transportMode() const;     // 0=WiFi, 1=Bluetooth
+    int transportMode() const;
     int bluetoothHops() const;
 
     void setDisplayName(const QString& name);

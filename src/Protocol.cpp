@@ -19,8 +19,6 @@ bool Protocol::parsePacket(const QByteArray& raw, PacketType& type, QByteArray& 
     return true;
 }
 
-// ─── Handshake ──────────────────────────────────
-
 QByteArray Protocol::buildHandshakeInit() {
     id_.regenerate_ephemeral();
     auto sig = id_.sign(id_.kx_pk.data(), 32);
@@ -81,8 +79,6 @@ bool Protocol::processHandshakeResponse(const QByteArray& data) {
     return true;
 }
 
-// ─── Messages ───────────────────────────────────
-
 QByteArray Protocol::encryptMessage(const QString& text) {
     if (!id_.has_session) return {};
     QByteArray utf8 = text.toUtf8();
@@ -102,8 +98,6 @@ QString Protocol::decryptMessage(const QByteArray& data) {
     return QString::fromUtf8((const char*)dec.data(), dec.size());
 }
 
-// ─── File Transfer ──────────────────────────────
-
 QByteArray Protocol::buildFileOffer(const QString& filename, uint64_t size,
                                      const QByteArray& hash, uint32_t chunkSize,
                                      uint32_t totalChunks, uint16_t tcpPort) {
@@ -116,7 +110,7 @@ QByteArray Protocol::buildFileOffer(const QString& filename, uint64_t size,
     payload.append(hash);
     payload.append((const char*)&chunkSize, 4);
     payload.append((const char*)&totalChunks, 4);
-    payload.append((const char*)&tcpPort, 2); // новый хвост: TCP порт для надёжной передачи
+    payload.append((const char*)&tcpPort, 2);
 
     auto enc = Crypto::encrypt((const uint8_t*)payload.constData(), payload.size(),
                                 id_.session_key.data());
@@ -166,8 +160,6 @@ QByteArray Protocol::buildFileDone(bool verified, const QByteArray& hash) {
                       QByteArray((const char*)enc.data(), enc.size()));
 }
 
-// ─── Calls ──────────────────────────────────────
-
 QByteArray Protocol::buildCallOffer(uint32_t audioPort) {
     QByteArray payload((const char*)&audioPort, 4);
     auto enc = Crypto::encrypt((const uint8_t*)payload.constData(), payload.size(),
@@ -198,14 +190,12 @@ QByteArray Protocol::buildAudioFrame(uint32_t seq, const QByteArray& opusData) {
     QByteArray payload;
     payload.append((const char*)&seq, 4);
     payload.append(opusData);
-    // Audio frames encrypted but no packet-type wrapping overhead
     auto enc = Crypto::encrypt((const uint8_t*)payload.constData(), payload.size(),
                                 id_.session_key.data());
     return makePacket(PacketType::AUDIO_FRAME,
                       QByteArray((const char*)enc.data(), enc.size()));
 }
 
-// ─── Discovery ──────────────────────────────────
 
 QByteArray Protocol::buildDiscoveryRequest() {
     auto nonce = Crypto::random_bytes(32);

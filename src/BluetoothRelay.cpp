@@ -40,12 +40,10 @@ void BluetoothRelay::onBtData(const QByteArray& data,
 
     if (!decrypted.empty()) {
         QByteArray msg((const char*)decrypted.data(), decrypted.size());
-        // Sender pk is embedded by the sending side (first 32 bytes)
         QByteArray senderPk = msg.left(32);
         QByteArray content = msg.mid(32);
         emit messageReceived(content, senderPk);
     }
-    // If decryption failed — it's a relay packet, BTTransport handles forwarding
 }
 
 bool BluetoothRelay::isDuplicate(const QByteArray& packet) {
@@ -60,7 +58,7 @@ bool BluetoothRelay::isDuplicate(const QByteArray& packet) {
 }
 
 void BluetoothRelay::cleanupSeen() {
-    qint64 cutoff = QDateTime::currentMSecsSinceEpoch() - 60000; // 60s
+    qint64 cutoff = QDateTime::currentMSecsSinceEpoch() - 60000;
     for (auto it = seenPackets_.begin(); it != seenPackets_.end();) {
         if (it.value() < cutoff) it = seenPackets_.erase(it);
         else ++it;

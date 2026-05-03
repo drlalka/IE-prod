@@ -6,12 +6,6 @@
 #include <QMap>
 #include <QTimer>
 
-// Manages Bluetooth mesh relay:
-// - Maintains connections to nearby BT peers
-// - Routes encrypted messages through up to maxHops intermediaries
-// - Each hop decrements TTL; drops at 0
-// - Deduplication by packet hash
-
 class BluetoothRelay : public QObject {
     Q_OBJECT
 public:
@@ -21,10 +15,8 @@ public:
     void setMaxHops(uint8_t hops);
     uint8_t maxHops() const { return maxHops_; }
 
-    // Send data to destination identified by public key
     bool sendTo(const uint8_t* destPk, const QByteArray& data);
 
-    // Start/stop relay service
     void start();
     void stop();
 
@@ -36,7 +28,6 @@ private:
     Identity& identity_;
     uint8_t maxHops_ = 2;
 
-    // Deduplication: hash → timestamp
     QMap<QByteArray, qint64> seenPackets_;
     QTimer cleanupTimer_;
 

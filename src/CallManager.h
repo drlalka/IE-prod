@@ -17,8 +17,8 @@ struct CallSession {
     QString    callId;
     QString    peerIp;
     uint16_t   peerPort;
-    uint32_t   audioPort;     // локальный порт для входящего аудио
-    uint32_t   peerAudioPort; // порт пира для отправки аудио
+    uint32_t   audioPort;
+    uint32_t   peerAudioPort;
     bool       active;
     bool       muted;
     uint32_t   seqOut;

@@ -30,7 +30,7 @@ QString CallManager::callPeer(const QString& ip, uint16_t port) {
     session_->peerIp = ip;
     session_->peerPort = port;
     session_->audioPort = 50060;
-    session_->peerAudioPort = 0; // будет заполнен из CALL_ANSWER
+    session_->peerAudioPort = 0;
     session_->active = false;
     session_->muted = false;
     session_->seqOut = 0;
@@ -46,7 +46,6 @@ QString CallManager::callPeer(const QString& ip, uint16_t port) {
 void CallManager::handleCallOffer(const QByteArray& data,
                                    const QString& ip, uint16_t port) {
     if (session_) {
-        // Already in call — reject
         QByteArray pkt = proto_.buildCallAnswer(false, 0);
         transport_.sendTo(ip, port, pkt);
         return;
@@ -55,14 +54,12 @@ void CallManager::handleCallOffer(const QByteArray& data,
     PacketType type; QByteArray payload;
     if (!Protocol::parsePacket(data, type, payload)) return;
 
-    // Декриптуем сессионным ключом (не публичным ключом!)
     QByteArray sk = proto_.sessionKey();
     if (sk.size() < 32) return;
     auto dec = Crypto::decrypt((const uint8_t*)payload.constData(), payload.size(),
                                 (const uint8_t*)sk.constData());
     if (dec.empty()) return;
 
-    // Парсим audioPort пира [uint32 LE]
     uint32_t peerAudioPort = 50060;
     if (dec.size() >= 4) {
         std::memcpy(&peerAudioPort, dec.data(), 4);
@@ -108,7 +105,6 @@ void CallManager::handleCallAnswer(const QByteArray& data) {
     PacketType type; QByteArray payload;
     if (!Protocol::parsePacket(data, type, payload)) return;
 
-    // Декриптуем сессионным ключом (не публичным ключом!)
     QByteArray sk = proto_.sessionKey();
     if (sk.size() < 32) return;
     auto dec = Crypto::decrypt((const uint8_t*)payload.constData(), payload.size(),
@@ -116,7 +112,6 @@ void CallManager::handleCallAnswer(const QByteArray& data) {
     if (dec.empty()) return;
 
     if (dec[0] == 0x01) {
-        // Извлекаем audioPort пира [1 байт флаг][4 байта uint32 LE audioPort]
         if (dec.size() >= 5) {
             uint32_t peerAudioPort = 0;
             std::memcpy(&peerAudioPort, dec.data() + 1, 4);
@@ -149,14 +144,12 @@ void CallManager::handleAudioFrame(const QByteArray& data) {
     PacketType type; QByteArray payload;
     if (!Protocol::parsePacket(data, type, payload)) return;
 
-    // Декриптуем сессионным ключом (не публичным ключом!)
     QByteArray sk = proto_.sessionKey();
     if (sk.size() < 32) return;
     auto dec = Crypto::decrypt((const uint8_t*)payload.constData(), payload.size(),
                                 (const uint8_t*)sk.constData());
 
     if (dec.size() > 4) {
-        // Пропускаем seq (4 байта), остаток — аудиоданные
         QByteArray audioData((const char*)dec.data() + 4, dec.size() - 4);
         playAudio(audioData);
     }
@@ -200,10 +193,6 @@ void CallManager::startAudio() {
     format.setChannelCount(1);
     format.setSampleFormat(QAudioFormat::Int16);
 
-    // Запрашиваем разрешение микрофона ПЕРЕД привязкой порта и открытием устройства.
-    // На macOS без явного запроса диалог системы может не появиться.
-    // Порт привязывается только после подтверждения разрешения, чтобы
-    // избежать залипания занятого порта при отказе.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     QMicrophonePermission micPermission;
     switch (qApp->checkPermission(micPermission)) {
@@ -275,7 +264,7 @@ void CallManager::startAudioAfterPermission(const QAudioFormat& format) {
 void CallManager::stopAudio() {
     captureTimer_.stop();
     audioTransport_.close();
-    audioConnected_ = false; // сбрасываем, чтобы при следующем звонке переподключить
+    audioConnected_ = false;
 
     if (audioSource_) { audioSource_->stop(); delete audioSource_; audioSource_ = nullptr; }
     if (audioSink_)   { audioSink_->stop();   delete audioSink_;   audioSink_   = nullptr; }

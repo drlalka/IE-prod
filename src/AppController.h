@@ -22,7 +22,6 @@ public:
 
     bool initialize(const QString& dataDir);
 
-    // Settings
     void setTransportMode(TransportMode mode);
     TransportMode transportMode() const;
     void setBluetoothHops(uint8_t hops);
@@ -30,38 +29,31 @@ public:
     void setDisplayName(const QString& name);
     QString displayName() const;
 
-    // Connection
-    bool connectToPeer(const QString& address); // IP or BT address
+    bool connectToPeer(const QString& address);
     bool listenForConnections();
     void disconnect();
     bool isConnected() const;
 
-    // Messaging
     void sendMessage(const QString& text);
 
-    // Files
     QString sendFile(const QString& filePath);
     void acceptFile(const QString& transferId, const QString& savePath);
     void rejectFile(const QString& transferId);
 
-    // Calls
     QString startCall();
     void acceptCall(const QString& callId);
     void rejectCall(const QString& callId);
     void hangupCall();
     void setCallMuted(bool muted);
 
-    // Video
     QString startVideo();
     void stopVideo();
     bool isVideoActive() const;
     VideoManager* videoManager() { return videoManager_; }
 
-    // Discovery
     void scanNetwork(const QString& subnet);
     void scanBluetooth();
 
-    // Access
     Identity& identity() { return identity_; }
     Storage& storage() { return *storage_; }
     QString fingerprint() const { return QString::fromStdString(identity_.fingerprint()); }
@@ -75,14 +67,14 @@ signals:
     void fileProgress(const QString& id, int percent);
     void fileCompleted(const QString& id, const QString& path);
     void incomingCall(const QString& callId);
-    void callRinging(const QString& callId);   // исходящий — ждём ответа пира
+    void callRinging(const QString& callId);
     void callStarted(const QString& callId);
     void callEnded(const QString& callId, uint64_t durationMs);
     void videoStarted(const QString& callId);
     void videoEnded(const QString& callId);
     void peerDiscovered(const QString& ip, const QString& fingerprint);
     void btDeviceFound(const QString& name, const QString& address);
-    void scanFinished();   // WiFi или BT сканирование завершено
+    void scanFinished();
     void error(const QString& msg);
 
 private:

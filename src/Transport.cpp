@@ -4,10 +4,6 @@
 #include <cstring>
 #include <algorithm>
 
-// ═══════════════════════════════════════════════
-//  UdpTransport
-// ════════════════════════════════════���══════════
-
 UdpTransport::UdpTransport(QObject* parent) : QObject(parent) {}
 
 bool UdpTransport::bind(uint16_t port) {
@@ -39,10 +35,6 @@ void UdpTransport::onReadyRead() {
     }
 }
 
-// ═════════════════════════════��═════════════════
-//  BTPeer
-// ═══════════════════════════════════════════════
-
 BTPeer::BTPeer(QBluetoothSocket* sock, QObject* parent)
     : QObject(parent), socket_(sock), ownsSocket_(false)
 {
@@ -71,7 +63,6 @@ bool BTPeer::send(const QByteArray& data) {
     if (!socket_ || socket_->state() != QBluetoothSocket::SocketState::ConnectedState)
         return false;
 
-    // Length-prefix framing: [uint32 LE length][data]
     uint32_t len = (uint32_t)data.size();
     QByteArray frame;
     frame.append((const char*)&len, 4);
@@ -100,11 +91,11 @@ void BTPeer::processBuffer() {
     while (readBuffer_.size() >= 4) {
         uint32_t len;
         std::memcpy(&len, readBuffer_.constData(), 4);
-        if (len > 1048576) { // 1MB max
+        if (len > 1048576) {
             readBuffer_.clear();
             return;
         }
-        if ((uint32_t)readBuffer_.size() < 4 + len) return; // incomplete
+        if ((uint32_t)readBuffer_.size() < 4 + len) return;
 
         QByteArray payload = readBuffer_.mid(4, len);
         readBuffer_.remove(0, 4 + len);
@@ -118,17 +109,13 @@ void BTPeer::onError(QBluetoothSocket::SocketError err) {
     emit errorOccurred(socket_->errorString());
 }
 
-// ═══════════════════════════════════════════════
-//  RelayHeader
-// ═══════════════════════════════════════════════
-
 QByteArray RelayHeader::serialize() const {
     QByteArray out(SIZE + payload_len, 0);
     out[0] = (char)type;
     out[1] = (char)ttl;
     std::memcpy(out.data() + 2, dest_pk, 32);
     std::memcpy(out.data() + 34, &payload_len, 2);
-    return out.left(SIZE); // payload appended separately
+    return out.left(SIZE);
 }
 
 RelayHeader RelayHeader::deserialize(const QByteArray& data) {
@@ -140,10 +127,6 @@ RelayHeader RelayHeader::deserialize(const QByteArray& data) {
     std::memcpy(&h.payload_len, data.constData() + 34, 2);
     return h;
 }
-
-// ═══════════════════════════════════════════════
-//  BTTransport
-// ═══════════════════════════════════════════════
 
 BTTransport::BTTransport(QObject* parent) : QObject(parent) {}
 
@@ -157,7 +140,6 @@ bool BTTransport::startServer(const QBluetoothUuid& serviceUuid) {
 
     if (!server_->listen(QBluetoothAddress(), 0)) return false;
 
-    // Register SDP service
     QBluetoothServiceInfo serviceInfo;
     serviceInfo.setAttribute(QBluetoothServiceInfo::ServiceName,
                              QStringLiteral("P2PMessenger"));
@@ -221,7 +203,6 @@ bool BTTransport::sendTo(const QBluetoothAddress& addr, const QByteArray& data) 
     auto it = peers_.find(addr);
     if (it == peers_.end()) return false;
 
-    // Direct packet
     RelayHeader h{};
     h.type = 0x01;
     h.ttl = 0;
@@ -234,11 +215,8 @@ bool BTTransport::sendTo(const QBluetoothAddress& addr, const QByteArray& data) 
 
 bool BTTransport::sendRelay(const uint8_t* dest_pk, const QByteArray& payload,
                              uint8_t maxHops) {
-    // Is destination directly connected?
-    // We don't know BT address → pk mapping here,
-    // so we broadcast to all peers with TTL
     RelayHeader h{};
-    h.type = 0x02; // relay
+    h.type = 0x02;
     h.ttl = std::min(maxHops, maxHops_);
     std::memcpy(h.dest_pk, dest_pk, 32);
     h.payload_len = (uint16_t)payload.size();
@@ -271,8 +249,6 @@ void BTTransport::startDiscovery(std::function<void()> onFinished,
 
     connect(discoveryAgent_, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered,
             this, [this](const QBluetoothDeviceInfo& info) {
-                // Показываем только устройства с нашим UUID сервиса
-                // или все Classic-устройства (UUID ещё неизвестен до подключения)
                 if (!info.name().isEmpty()) {
                     emit deviceDiscovered(info.name(), info.address());
                 }
@@ -330,19 +306,16 @@ void BTTransport::onPeerData(BTPeer* peer, const QByteArray& data) {
     QByteArray payload = data.mid(RelayHeader::SIZE, h.payload_len);
 
     if (h.type == 0x01) {
-        // Direct — for us
         emit dataReceived(payload, peer->address());
         return;
     }
 
     if (h.type == 0x02) {
-        // Relay — is it for us?
         if (std::memcmp(h.dest_pk, localPk_, 32) == 0) {
             emit dataReceived(payload, peer->address());
             return;
         }
 
-        // Not for us — forward if TTL > 0
         if (h.ttl > 0) {
             RelayHeader fwd = h;
             fwd.ttl--;
@@ -358,9 +331,6 @@ void BTTransport::onPeerData(BTPeer* peer, const QByteArray& data) {
     }
 }
 
-// ═══════════════════════════════════════════════
-//  Unified Transport
-// ═══════════════════════════════════════════════
 
 Transport::Transport(QObject* parent)
     : QObject(parent), udp_(this), bt_(this)

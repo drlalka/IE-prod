@@ -22,14 +22,14 @@ public:
     void showFileOffer(const QString& id, const QString& name, uint64_t size);
     void clearChat();
     void setConnected(bool connected, const QString& peerName = "");
-    void setCallActive(bool active); // переключает callBtn_/hangupBtn_
+    void setCallActive(bool active);
     void setVideoActive(bool active);
     void setVideoWidgets(QLabel* localPreview, QLabel* remoteDisplay);
 
 signals:
     void messageSendRequested(const QString& text);
     void fileDropped(const QString& path);
-    void fileSendRequested(const QString& path); // новый: из кнопки 📎
+    void fileSendRequested(const QString& path);
     void fileAccepted(const QString& id);
     void fileRejected(const QString& id);
     void callRequested();

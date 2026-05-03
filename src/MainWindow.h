@@ -16,10 +16,10 @@
 
 struct ChatEntry {
     enum Type { Message, System } type;
-    QString sender;   // for Message
+    QString sender;
     QString text;
-    bool outgoing;    // for Message
-    QDateTime timestamp;  // message timestamp (empty = use current time)
+    bool outgoing;
+    QDateTime timestamp;
 };
 
 class MainWindow : public QMainWindow {
@@ -34,10 +34,9 @@ private:
     QSplitter*     splitter_;
     QLabel*        identityLabel_;
 
-    // Per-peer chat history: key = full hex peer public key
     QMap<QString, QList<ChatEntry>> chatHistories_;
-    QString currentPeerFp_;  // peer currently shown in the chat panel
-    QString activePeerFp_;   // peer we are actually connected to (set by onConnected)
+    QString currentPeerFp_;
+    QString activePeerFp_;
 
     void buildUi();
     void buildMenus();
@@ -55,12 +54,8 @@ private:
     void onPeerDiscovered(const QString& ip, const QString& fp);
     void onBtDeviceFound(const QString& name, const QString& addr);
 
-    // Switch the chat panel to the given peer fingerprint
     void switchToPeer(const QString& fp);
-    // Append a chat entry to history and, if peer is current, display it
     void appendEntry(const QString& fp, const ChatEntry& entry);
-    // Load message history from the database for a peer
     void loadHistoryFromDb(const QString& fp);
-    // Load known peers from the database into the contact list
     void loadPeersFromDb();
 };

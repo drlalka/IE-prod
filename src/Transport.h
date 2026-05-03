@@ -15,10 +15,8 @@
 #include <functional>
 #include <mutex>
 
-// ─── Режим связи ───────────────────────────────
 enum class TransportMode { WIFI, BLUETOOTH };
 
-// ─── UDP транспорт ──────────────────────────────
 class UdpTransport : public QObject {
     Q_OBJECT
 public:
@@ -36,7 +34,6 @@ private:
     void onReadyRead();
 };
 
-// ─── Bluetooth peer (одно соединение) ───────────
 class BTPeer : public QObject {
     Q_OBJECT
 public:
@@ -68,15 +65,8 @@ private:
     void processBuffer();
 };
 
-// ─── Bluetooth relay header ─────────────────────
-// [0]     packet type: 0x01=direct, 0x02=relay
-// [1]     TTL (hops remaining)
-// [2..33] destination public key (32 bytes)
-// [34..35] payload length (uint16 LE)
-// [36..]  payload
-
 struct RelayHeader {
-    uint8_t  type;         // 0x01 direct, 0x02 relay
+    uint8_t  type;
     uint8_t  ttl;
     uint8_t  dest_pk[32];
     uint16_t payload_len;
@@ -87,7 +77,6 @@ struct RelayHeader {
     static RelayHeader deserialize(const QByteArray& data);
 };
 
-// ─── Bluetooth Transport + Relay ────────────────
 class BTTransport : public QObject {
     Q_OBJECT
 public:
@@ -97,24 +86,18 @@ public:
     bool startServer(const QBluetoothUuid& serviceUuid);
     void stopServer();
 
-    // Connect to specific device
     BTPeer* connectTo(const QBluetoothAddress& addr);
 
-    // Send direct
     bool sendTo(const QBluetoothAddress& addr, const QByteArray& data);
 
-    // Send with relay (hops through intermediaries)
     bool sendRelay(const uint8_t* dest_pk, const QByteArray& payload,
                    uint8_t maxHops);
 
-    // Set local public key (for relay routing)
     void setLocalPublicKey(const uint8_t* pk);
 
-    // Max relay hops (1-3)
     void setMaxHops(uint8_t hops) { maxHops_ = std::min(hops, (uint8_t)3); }
     uint8_t maxHops() const { return maxHops_; }
 
-    // Discovery
     void startDiscovery(std::function<void()> onFinished = nullptr,
                         std::function<void(const QString&)> onError = nullptr);
     void stopDiscovery();
@@ -139,7 +122,6 @@ private:
     void forwardRelay(const QByteArray& raw, BTPeer* exclude);
 };
 
-// ─── Unified Transport ──────────────────────────
 class Transport : public QObject {
     Q_OBJECT
 public:
@@ -148,10 +130,8 @@ public:
     void setMode(TransportMode mode);
     TransportMode mode() const { return mode_; }
 
-    // UDP
     UdpTransport* udp() { return &udp_; }
 
-    // Bluetooth
     BTTransport* bt() { return &bt_; }
 
     void setLocalPublicKey(const uint8_t* pk);

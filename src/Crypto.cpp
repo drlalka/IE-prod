@@ -1,8 +1,8 @@
 #include "Crypto.h"
 
 std::vector<uint8_t> Crypto::encrypt(const uint8_t* pt, size_t len, const uint8_t* key) {
-    constexpr size_t NL = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES; // 24
-    constexpr size_t TL = crypto_aead_xchacha20poly1305_ietf_ABYTES;    // 16
+    constexpr size_t NL = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
+    constexpr size_t TL = crypto_aead_xchacha20poly1305_ietf_ABYTES;
     std::vector<uint8_t> out(NL + len + TL);
     randombytes_buf(out.data(), NL);
     unsigned long long clen;

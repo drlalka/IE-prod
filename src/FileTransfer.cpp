@@ -12,7 +12,6 @@ QByteArray FileTransfer::computeFileHash(const QString& path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return {};
 
-    // BLAKE2b streaming hash
     crypto_generichash_state state;
     crypto_generichash_init(&state, nullptr, 0, 32);
 
@@ -51,13 +50,11 @@ QString FileTransfer::sendFile(const QString& filePath, const QString& peerIp,
     outgoing_[t->id] = t;
     currentPendingOutgoingId_ = t->id;
 
-    // Send offer
     QByteArray pkt = proto_.buildFileOffer(
         fi.fileName(), t->fileSize, t->fileHash,
         t->chunkSize, t->totalChunks);
     transport_.sendTo(peerIp, peerPort, pkt);
 
-    // Save to DB
     StoredFile sf;
     sf.id = t->id;
     sf.filename = fi.fileName();
@@ -75,14 +72,12 @@ void FileTransfer::handleFileOffer(const QByteArray& data,
     PacketType type; QByteArray payload;
     if (!Protocol::parsePacket(data, type, payload)) return;
 
-    // Декриптуем сессионным ключом
     QByteArray sessionKey = proto_.sessionKey();
     if (sessionKey.size() < 32) return;
     auto dec = Crypto::decrypt((const uint8_t*)payload.constData(), payload.size(),
                                 (const uint8_t*)sessionKey.constData());
     if (dec.empty()) return;
 
-    // Парсим: [nameLen uint16 LE][name bytes][fileSize uint64 LE][hash 32 bytes][chunkSize uint32 LE][totalChunks uint32 LE]
     const uint8_t* p = dec.data();
     size_t rem = dec.size();
     if (rem < 2) return;
@@ -150,15 +145,13 @@ void FileTransfer::rejectTransfer(const QString& id, const QString& reason) {
 }
 
 void FileTransfer::handleFileAccept(const QByteArray& data) {
-    // Идентифицируем передачу по currentPendingOutgoingId_
     if (currentPendingOutgoingId_.isEmpty()) return;
     auto it = outgoing_.find(currentPendingOutgoingId_);
     if (it == outgoing_.end()) return;
 
     auto& t = it.value();
-    if (t->accepted) return; // уже обработано
+    if (t->accepted) return;
 
-    // Декриптуем для извлечения startChunk (resume support)
     PacketType type; QByteArray payload;
     if (Protocol::parsePacket(data, type, payload)) {
         QByteArray sk = proto_.sessionKey();
@@ -169,7 +162,7 @@ void FileTransfer::handleFileAccept(const QByteArray& data) {
                 uint32_t startChunk = 0;
                 std::memcpy(&startChunk, dec.data(), 4);
                 if (startChunk > 0 && startChunk < t->totalChunks) {
-                    t->nextChunk = startChunk; // resume from given chunk
+                    t->nextChunk = startChunk;
                 }
             }
         }
@@ -186,7 +179,6 @@ void FileTransfer::handleFileReject(const QByteArray& data) {
     if (it == outgoing_.end()) return;
 
     QString reason = "Rejected by peer";
-    // Декриптуем причину отклонения
     PacketType type; QByteArray payload;
     if (Protocol::parsePacket(data, type, payload)) {
         QByteArray sk = proto_.sessionKey();
@@ -209,17 +201,15 @@ void FileTransfer::handleFileChunk(const QByteArray& data) {
     PacketType type; QByteArray payload;
     if (!Protocol::parsePacket(data, type, payload)) return;
 
-    // Декриптуем сессионным ключом
     QByteArray sk = proto_.sessionKey();
     if (sk.size() < 32) return;
     auto dec = Crypto::decrypt((const uint8_t*)payload.constData(), payload.size(),
                                 (const uint8_t*)sk.constData());
     if (dec.empty()) return;
 
-    // Формат: [seq uint32 LE][dataLen uint32 LE][chunkData bytes][hash 32 bytes][isLast 1 byte]
     const uint8_t* p = dec.data();
     size_t rem = dec.size();
-    if (rem < 9) return; // минимум: seq(4) + dataLen(4) + isLast(1)
+    if (rem < 9) return;
 
     uint32_t seq = 0, dataLen = 0;
     std::memcpy(&seq, p, 4);     p += 4; rem -= 4;
@@ -228,21 +218,15 @@ void FileTransfer::handleFileChunk(const QByteArray& data) {
 
     QByteArray chunkData((const char*)p, dataLen); p += dataLen; rem -= dataLen;
     QByteArray receivedHash((const char*)p, 32);   p += 32;      rem -= 32;
-    // bool isLast = (*p == 0x01);
-
-    // Верифицируем хэш чанка
     auto computedHashVec = Crypto::hash_blake2b(
         (const uint8_t*)chunkData.constData(), chunkData.size());
     QByteArray computedHash((const char*)computedHashVec.data(), computedHashVec.size());
     if (computedHash != receivedHash) {
-        // Плохой чанк — игнорируем (в реальной системе: запросить повтор)
         return;
     }
 
-    // Находим входящую передачу по первой незавершённой (seq соответствует порядку)
     for (const auto& [id, t] : incoming_.asKeyValueRange()) {
         if (!t->completed && t->file && t->file->isOpen()) {
-            // Пишем чанк в файл в правильную позицию
             t->file->seek((qint64)seq * t->chunkSize);
             t->file->write(chunkData);
             t->receivedChunks++;
@@ -253,7 +237,6 @@ void FileTransfer::handleFileChunk(const QByteArray& data) {
                 t->file->flush();
                 t->file->close();
 
-                // Верифицируем хэш всего файла
                 QByteArray computedFileHash = computeFileHash(t->savePath);
                 if (computedFileHash == t->expectedHash) {
                     storage_.updateFileCompleted(id, t->savePath);
@@ -268,7 +251,6 @@ void FileTransfer::handleFileChunk(const QByteArray& data) {
 }
 
 void FileTransfer::handleFileDone(const QByteArray& data) {
-    // Peer confirms receipt
 }
 
 void FileTransfer::sendNextChunks(const QString& id, int count) {
@@ -296,7 +278,6 @@ void FileTransfer::sendNextChunks(const QString& id, int count) {
         emit transferProgress(id, t->nextChunk, t->totalChunks);
     }
 
-    // Schedule next batch
     if (t->nextChunk < t->totalChunks) {
         QTimer::singleShot(10, this, [this, id]() { sendNextChunks(id, 16); });
     } else {
